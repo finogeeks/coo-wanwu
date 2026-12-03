@@ -117,6 +117,11 @@ module.exports = {
         changeOrigin: true,
         secure: false,
       },
+      '/finsafe': {
+        target: proxyUrl,
+        changeOrigin: true,
+        secure: false,
+      },
       '/service/url/openurl/v1': {
         target: proxyUrl,
         changeOrigin: true,

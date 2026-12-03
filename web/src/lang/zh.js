@@ -89,6 +89,7 @@ export default {
     channel: '渠道配置',
     appObservation: '应用观测',
     statisticsDashboard: '统计看板',
+    securityAudit: '安全与审计',
     app: {
       index: '应用开发',
       all: '全部',
@@ -115,6 +116,10 @@ export default {
     openSource: '开源仓库',
     skillSquare: 'Skill广场',
     messageCenter: '消息中心',
+  },
+  securityAudit: {
+    unavailable: '审计页还没有接上',
+    hint: '与 docker-compose.finsafe.yaml 一起启动后刷新。这页只显示已经送入 FinSAFE 的代理记录。',
   },
   header: {
     title: '智能体平台',

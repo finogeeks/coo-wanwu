@@ -343,6 +343,11 @@ const constantRoutes = [
         meta: { perm: [PERMS.OBSERVATION_STATISTIC] },
       },
       {
+        path: '/securityAudit',
+        component: resolve => require(['@/views/securityAudit'], resolve),
+        meta: { perm: [PERMS.OBSERVATION_STATISTIC] },
+      },
+      {
         path: '/openApiKey',
         component: resolve => require(['@/views/apiKeyManagement'], resolve),
         meta: { perm: [PERMS.API_KEY_MANAGE] },

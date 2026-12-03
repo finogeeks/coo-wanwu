@@ -200,6 +200,13 @@ export const menuList = [
         path: '/statisticsDashboard',
         perm: PERMS.OBSERVATION_STATISTIC,
       },
+      {
+        name: i18n.t('menu.securityAudit'),
+        index: 'appObservation-securityAudit',
+        icon: 'menu_safety',
+        path: '/securityAudit',
+        perm: PERMS.OBSERVATION_STATISTIC,
+      },
     ],
   },
   {
