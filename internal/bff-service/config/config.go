@@ -63,11 +63,21 @@ type Config struct {
 	WgaSandbox          WgaSandboxConfig      `json:"wga-sandbox" mapstructure:"wga-sandbox"`
 	Ontology            OntologyServiceConfig `json:"ontology" mapstructure:"ontology"`
 	FinSkillsHub        FinSkillsHubConfig    `json:"finskills-hub" mapstructure:"finskills-hub"`
+	FinSAFEAudit        FinSAFEAuditConfig    `json:"finsafe-audit" mapstructure:"finsafe-audit"`
 }
 
 // FinSkillsHubConfig 技能广场「共享」的额外目录源。为空时只走万悟本地共享。
 type FinSkillsHubConfig struct {
 	BaseURL string `json:"base_url" mapstructure:"base_url"`
+}
+
+// FinSAFEAuditConfig 审计页上游。为空时入口可见，但不打开 iframe。
+// JsonlDir 是代理 JSONL 目录；bff 只负责把新行送进审计库，失败不阻断模型请求。
+type FinSAFEAuditConfig struct {
+	Upstream    string `json:"upstream" mapstructure:"upstream"`
+	BearerToken string `json:"bearer_token" mapstructure:"bearer_token"`
+	JsonlDir    string `json:"jsonl_dir" mapstructure:"jsonl_dir"`
+	TaskID      string `json:"task_id" mapstructure:"task_id"`
 }
 
 type SecurityConfig struct {
@@ -523,7 +533,25 @@ func LoadConfig(in string) error {
 	}); err != nil {
 		return fmt.Errorf("init rsa key manager err: %v", err)
 	}
+	applyFinSAFEAuditEnv(_c)
 	return nil
+}
+
+// applyFinSAFEAuditEnv 让 FinSAFE 组合文件打开审计页，不必改已经打进镜像的配置。
+// 空环境变量不会清掉文件里的值。
+func applyFinSAFEAuditEnv(cfg *Config) {
+	if v := os.Getenv("FINSAFE_AUDIT_UPSTREAM"); v != "" {
+		cfg.FinSAFEAudit.Upstream = v
+	}
+	if v := os.Getenv("FINSAFE_AUDIT_BEARER_TOKEN"); v != "" {
+		cfg.FinSAFEAudit.BearerToken = v
+	}
+	if v := os.Getenv("FINSAFE_AUDIT_JSONL_DIR"); v != "" {
+		cfg.FinSAFEAudit.JsonlDir = v
+	}
+	if v := os.Getenv("FINSAFE_AUDIT_TASK_ID"); v != "" {
+		cfg.FinSAFEAudit.TaskID = v
+	}
 }
 
 func Cfg() *Config {

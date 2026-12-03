@@ -12,6 +12,7 @@ import (
 	"github.com/UnicomAI/wanwu/internal/bff-service/server/http/handler/router/openurl"
 	v1 "github.com/UnicomAI/wanwu/internal/bff-service/server/http/handler/router/v1"
 	v2 "github.com/UnicomAI/wanwu/internal/bff-service/server/http/handler/router/v2"
+	v1handler "github.com/UnicomAI/wanwu/internal/bff-service/server/http/handler/v1"
 	"github.com/UnicomAI/wanwu/internal/bff-service/server/http/middleware"
 	"github.com/UnicomAI/wanwu/internal/bff-service/service"
 	gin_util "github.com/UnicomAI/wanwu/pkg/gin-util"
@@ -43,6 +44,8 @@ func Start(ctx context.Context) {
 
 	// v1
 	v1.Register(r.Group("/v1"))
+	// 审计页反代。浏览器 cookie 在处理函数里校验，不走平台 JWT 头。
+	r.Any("/v1/finsafe/proxy/*path", v1handler.ProxyFinSAFEAudit)
 	// v2
 	v2.Register(r.Group("/v2"))
 	// ..
