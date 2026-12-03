@@ -23,6 +23,7 @@ import (
 	rag_service "github.com/UnicomAI/wanwu/api/proto/rag-service"
 	safety_service "github.com/UnicomAI/wanwu/api/proto/safety-service"
 	"github.com/UnicomAI/wanwu/internal/bff-service/config"
+	"github.com/UnicomAI/wanwu/internal/bff-service/finsafeaudit"
 	"github.com/UnicomAI/wanwu/internal/bff-service/model/response"
 	gin_util "github.com/UnicomAI/wanwu/pkg/gin-util"
 	trace_util "github.com/UnicomAI/wanwu/pkg/trace-util"
@@ -115,6 +116,7 @@ func Init() error {
 	// 消息中心与 OperateService 同宿主，复用同一条连接
 	notice = operate_service.NewNoticeServiceClient(operateConn)
 	channel = channel_service.NewChannelServiceClient(channelConn)
+	finsafeaudit.Start(config.Cfg().FinSAFEAudit)
 	return nil
 }
 
