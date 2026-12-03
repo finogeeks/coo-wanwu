@@ -26,7 +26,7 @@ Supervisor → FinSafe self-confine → eino-agent :4097 → Shell / Python
 - `opencode.yaml` / `eino-agent.yaml`：独立文件系统和资源策略。
 - `docker-compose.finsafe.yaml`：派生镜像、只读策略挂载及组合健康检查。
 
-健康检查要求 OpenCode `/global/health`、Eino `/health` 和 AIO 8080 可用。
+健康检查只探测仍留在容器网络里的 AIO 8080。OpenCode 4096 和 Eino 4097 在私有网络命名空间内，容器健康检查连不到。
 启用后还应检查实际 server PID 的 `/proc/<pid>/status` 中 `NoNewPrivs=1`、
 `Seccomp=2`，其 cgroup 位于 `finsafe.slice/wrapper-self-confine-*`，并在界面运行
 实际模型任务。Supervisor 日志位于 `/var/log/gem/opencode.log`、`eino-agent.log`。
@@ -40,8 +40,11 @@ OpenCode 的 HOME/XDG 固定到 `/home/root`；原 `/root` 登录状态不会自
 
 本次保护 OpenCode、Eino 及各自直接派生的进程树。`agent-service`、BFF、独立
 AIO shell/file API、远程 MCP 不在包装范围内；跨 HTTP 调用不会继承进程约束。
-`network: host` 指共享容器网络命名空间，不限制出站网络，也不启用 Docker host
-networking。共享工作区、`/proc` 和服务额度不提供会话间强隔离。
+两份策略默认都是 `network.allowlist.domains: ["*"]` 加 `start_internal_proxy: true`：
+主机名出站经 FinSAFE 代理，允许和拦截都会写入审计日志；直接拨 IP 会被代理拒绝。
+这不是 Docker host networking。Linux 上该进程进入私有网络命名空间，容器里的
+4096/4097 不再是这两个服务的监听端口，别的容器也连不进去。共享工作区、`/proc`
+和服务额度不提供会话间强隔离。
 
 任务 `.env` 保持可用，因此关闭默认敏感文件名过滤；策略中的 `deny_read_paths`
 不代表已验收所有敏感读取拒绝语义。不要在共享沙箱中存放其他用户的秘密。
@@ -51,3 +54,18 @@ networking。共享工作区、`/proc` 和服务额度不提供会话间强隔�
 本地完整 x64 内核环境中，真实 DeepSeek、Skill/Python、越界写入拒绝及实际进程
 约束检查已通过。原 Ubuntu 22.04 镜像仍有 `GLIBC_2.39` 弱版本警告；这些结果
 不替代目标 Linux 主机验收。systemd 路径也需在目标服务器复验。
+
+## 安全与审计页
+
+`finsafe-audit` 只提供审计页面和查询接口，不负责约束 OpenCode 或 Eino。
+记录库是命名卷 `wanwu_finsafe_audit` 上的
+`/var/lib/finsafe/state/security-events.sqlite`，和执行库
+`finsafe-server.db` 放在同一目录。删除该卷才会丢掉历史；重启容器不会。
+
+页面凭证由 `FINSAFE_AUDIT_BEARER_TOKEN` 注入守护进程和 bff，默认
+`wanwu-audit-preview`。这是所有能打开统计看板的人共用的一把预览凭证，
+暴露到共享网络前要换成私有值。bff 需要包含本次反代和投递代码的二进制。
+
+代理 JSONL 写到卷 `wanwu_finsafe_proxy_audit`。bff 把新行 POST 到
+`/v1/audit/events`，投递失败不会挡住模型请求。主机名请求记为允许，被代理拒绝的
+请求记为拦截。不要打开 wrapper 的 audit 启动模式。

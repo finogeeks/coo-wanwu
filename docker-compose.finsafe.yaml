@@ -22,8 +22,20 @@ x-finsafe-opencode: &finsafe-opencode
       source: ./deploy/finsafe/eino-agent.yaml
       target: /etc/finsafe/eino-agent.yaml
       read_only: true
+    - type: bind
+      source: ./deploy/finsafe/opencode.conf
+      target: /opt/gem/supervisord/opencode.conf
+      read_only: true
+    - type: bind
+      source: ./deploy/finsafe/eino-agent.conf
+      target: /opt/gem/supervisord/eino-agent.conf
+      read_only: true
+    - type: volume
+      source: wanwu_finsafe_proxy_audit
+      target: /var/lib/finsafe-proxy-audit
+  # 4096/4097 listen inside the FinSAFE private netns and are not reachable here.
   healthcheck:
-    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:4096/global/health >/dev/null && curl -fsS http://127.0.0.1:4097/health >/dev/null && nc -z localhost 8080"]
+    test: ["CMD-SHELL", "nc -z localhost 8080"]
     interval: 15s
     timeout: 5s
     retries: 3
@@ -34,3 +46,41 @@ services:
     <<: *finsafe-opencode
   wga-sandbox-ontology:
     <<: *finsafe-opencode
+
+  # Audit page and security-events.sqlite. This process does not confine agents.
+  finsafe-audit:
+    image: ${FINSAFE_AUDIT_IMAGE:-wanwu-finsafe-audit:local}
+    build:
+      context: ${FINSAFE_SOURCE_DIR:-../finsafe}
+      dockerfile: Dockerfile.saas
+    entrypoint: ["/bin/sh", "/opt/wanwu/audit-entrypoint.sh"]
+    environment:
+      FINSAFE_AUDIT_BEARER_TOKEN: ${FINSAFE_AUDIT_BEARER_TOKEN:-wanwu-audit-preview}
+    volumes:
+      - wanwu_finsafe_audit:/var/lib/finsafe
+      - ./deploy/finsafe/audit-entrypoint.sh:/opt/wanwu/audit-entrypoint.sh:ro
+      - ./deploy/finsafe/audit-ui:/opt/finsafe/audit:ro
+    networks:
+      - ${WANWU_DOCKER_NETWORK}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/audit/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  bff-service:
+    depends_on:
+      finsafe-audit:
+        condition: service_healthy
+    environment:
+      FINSAFE_AUDIT_UPSTREAM: http://finsafe-audit:8080
+      FINSAFE_AUDIT_BEARER_TOKEN: ${FINSAFE_AUDIT_BEARER_TOKEN:-wanwu-audit-preview}
+      FINSAFE_AUDIT_JSONL_DIR: /var/lib/finsafe-proxy-audit
+      FINSAFE_AUDIT_TASK_ID: wanwu-sandbox
+    volumes:
+      - wanwu_finsafe_proxy_audit:/var/lib/finsafe-proxy-audit
+
+volumes:
+  wanwu_finsafe_audit:
+  wanwu_finsafe_proxy_audit:

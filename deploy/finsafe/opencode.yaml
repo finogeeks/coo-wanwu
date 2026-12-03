@@ -9,9 +9,14 @@ audit:
   require_resolved_posture: true
 stdio:
   mode: inherit
-# Preserve Wanwu's model/MCP connectivity and incoming HTTP on 4096.
-# This policy does not restrict network egress.
-network: host
+# Hostname egress goes through the FinSAFE proxy and is written to the audit log.
+# `*` allows every hostname; IP-literal dials are denied by the proxy.
+# Linux runs this process in a private netns, so container port 4096 is not this listen port.
+network:
+  allowlist:
+    domains:
+      - "*"
+start_internal_proxy: true
 resources:
   memory_max: "4G"
   pids_max: "512"

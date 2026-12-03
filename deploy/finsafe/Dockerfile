@@ -34,5 +34,6 @@ RUN mkdir -p /home/root/workspace /home/root/.config/opencode \
       /home/root/.cache/opencode /home/root/.local/share/opencode \
       /home/root/.local/state/opencode /home/root/.npm && \
     /opt/finsafe/finsafe --version
+# 4096/4097 listen inside the FinSAFE private netns and are not reachable here.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:4096/global/health >/dev/null && curl -fsS http://127.0.0.1:4097/health >/dev/null && nc -z localhost 8080
+    CMD nc -z localhost 8080
