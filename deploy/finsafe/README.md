@@ -16,6 +16,14 @@ Supervisor → FinSafe self-confine → eino-agent :4097 → Shell / Python
 需要原生 Linux x86_64、rootful Docker、cgroup v2、Landlock、seccomp，以及
 可委派的 cpu/memory/pids 控制器。本配置固定官方 FinSafe 0.11.19 Linux x64
 完整发行包并校验 SHA-256；没有提供 ARM64 或 rootless 部署方案。
+v0.11.88 还没有公开全平台发行。在那之前不要用这个 Dockerfile 覆盖 236 上
+正在使用的 `wanwu-cloud/sandbox:e7c3c1355-amd64`。
+
+236 当前沙箱里的 `finsafe` 是未发布的 Linux 0.11.88。二进制和当时的两份
+supervisor 配置在宿主机 `/opt/wanwu/wanwu-deploy/finsafe-runtime/`，并已写进
+该主机自己的 `docker-compose.finsafe.yaml` 只读挂载。正在运行的容器还没有
+这些挂载，下一次重建才会用上。不要把本仓库的 `docker-compose.finsafe.yaml`
+覆盖到那台主机：仓库文件会额外挂上代理审计日志，主机上的运行配置没有这项。
 
 使用 [8GB 主平台部署说明](../low-memory/README.md) 准备共同父 cgroup、构建镜像
 并启动服务。该配置同时约束 AIO 和 FinSafe 进程树的合计内存；仅设置 Docker
