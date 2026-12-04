@@ -40,13 +40,17 @@ export default {
 
 <style lang="scss" scoped>
 .wp {
-  width: 100%;
-  height: calc(100% - 3px);
-  background: #f4f5f6;
+  width: calc(100% + 32px);
+  height: calc(100vh - 32px);
+  min-height: 640px;
+  margin: -16px;
+  background: #f3f3f3;
   iframe {
+    display: block;
     width: 100%;
     height: 100%;
     border: none;
+    background: #f3f3f3;
   }
 }
 .empty {
