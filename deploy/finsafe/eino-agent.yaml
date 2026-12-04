@@ -36,6 +36,8 @@ filesystem:
     - /home/root/.cache
     - /home/root/.npm
     - /tmp
+    - /dev/null
+    - /dev/zero
   # Declared intent only: deny-read semantics are not claimed by this integration.
   deny_read_paths:
     - /home/root/.ssh

@@ -55,10 +55,16 @@ OpenCode 的 HOME/XDG 固定到 `/home/root`；原 `/root` 登录状态不会自
 
 本次保护 OpenCode、Eino 及各自直接派生的进程树。`agent-service`、BFF、独立
 AIO shell/file API、远程 MCP 不在包装范围内；跨 HTTP 调用不会继承进程约束。
-OpenCode 和 Eino 经 `HTTP_PROXY=http://127.0.0.1:60090` 走 FinSAFE 出口代理；
-工具 SHELL 包装补上不继承环境的子进程。容器入口用 iptables 拒绝
-self-confine cgroup 的直连出站，只放行 `finsafe-proxy` 用户；AIO / nginx / MCP
-仍走容器默认出站。这不是 Docker host networking，也不是进程私有 netns；
+Eino 和工具 SHELL 经 `HTTP_PROXY=http://egress.finsafe.internal:60090`
+走 FinSAFE 出口代理。OpenCode 进程**不要**设 `HTTP_PROXY`：Bun 会忽略
+`NO_PROXY` 把 loopback 也打到代理（`ip_literal_denied`）。OpenCode 的
+80/443 由 iptables REDIRECT → SNI CONNECT 转发 → 同一代理。工具 SHELL 注入 `HTTP_PROXY`，但**不** `setpriv` 降权：OpenCode 的 seccomp
+会杀 `capset`，连 `echo` 都会变成 `ChildProcess.kill`。工具保持 OpenCode uid，
+80/443 仍被 REDIRECT 进代理，`--noproxy` 不能无审计出网。非 80/443 直连仍
+cgroup REJECT。`finsafe-tool`（61902）仍由入口脚本创建，给能降权的路径用。
+容器入口拒绝 self-confine cgroup 的直连公网，只放行 `finsafe-proxy` 用户；
+Docker 内网 `172.16.0.0/12`（`http://bff-service:6668` 模型回调）保持直连。
+AIO / nginx / MCP 仍走容器默认出站。这不是 Docker host networking，也不是进程私有 netns；
 4096/4097 仍可从其他容器访问。沙箱需要 `NET_ADMIN` 来写这些规则，不加
 `privileged`。共享工作区、`/proc` 和服务额度不提供会话间强隔离。
 

@@ -39,6 +39,8 @@ filesystem:
     - /home/root/.local/state/opencode
     - /home/root/.npm
     - /tmp
+    - /dev/null
+    - /dev/zero
   # Ancestor read grants can include HOME. Keep credentials explicitly denied.
   deny_read_paths:
     - /home/root/.ssh

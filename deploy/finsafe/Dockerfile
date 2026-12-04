@@ -33,8 +33,10 @@ COPY eino-agent.yaml /etc/finsafe/eino-agent.yaml
 COPY egress-proxy.conf /opt/gem/supervisord/finsafe-egress-proxy.conf
 COPY egress /opt/finsafe/egress
 RUN useradd --system --no-create-home --uid 61900 --shell /usr/sbin/nologin finsafe-proxy && \
+    useradd --system --uid 61902 --home-dir /home/root --shell /bin/bash finsafe-tool && \
     chmod 755 /opt/finsafe/egress/bin/bash /opt/finsafe/egress/prepare-ca.sh \
-      /opt/finsafe/egress/enforce-egress.sh /opt/finsafe/egress/entrypoint.sh && \
+      /opt/finsafe/egress/enforce-egress.sh /opt/finsafe/egress/entrypoint.sh \
+      /opt/finsafe/egress/sni-forward.py && \
     mkdir -p /home/root/workspace /home/root/.config/opencode \
       /home/root/.cache/opencode /home/root/.local/share/opencode \
       /home/root/.local/state/opencode /home/root/.npm && \

@@ -1,9 +1,12 @@
 #!/bin/bash
 # OpenCode runs tool commands through $SHELL. Their egress goes to the FinSAFE
-# egress proxy; OpenCode's own model calls do not start this shell.
-proxy=http://127.0.0.1:60090
+# egress proxy. Do not setpriv/setuid here: OpenCode's seccomp kills capset, so
+# even `echo` dies. Tools keep the OpenCode uid; TCP 80/443 is still redirected
+# into the proxy (noproxy cannot skip audit). Direct non-80/443 stays REJECT.
+unset LD_PRELOAD PROXYCHAINS_CONF_FILE PROXYCHAINS_QUIET_MODE
+proxy=http://egress.finsafe.internal:60090
 export HTTP_PROXY=$proxy HTTPS_PROXY=$proxy http_proxy=$proxy https_proxy=$proxy
-export NO_PROXY=localhost,127.0.0.1,::1,bff-service,bff-service-wanwu,agent-service,agent-service-wanwu,wga-sandbox,wga-sandbox-wanwu
+export NO_PROXY=localhost,127.0.0.1,::1,egress.finsafe.internal,bff-service,bff-service-wanwu,agent-service,agent-service-wanwu,wga-sandbox,wga-sandbox-wanwu
 export no_proxy=$NO_PROXY
 bundle=/opt/finsafe/egress-ca/ca-bundle.pem
 export SSL_CERT_FILE=$bundle CURL_CA_BUNDLE=$bundle REQUESTS_CA_BUNDLE=$bundle PIP_CERT=$bundle
