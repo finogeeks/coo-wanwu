@@ -56,11 +56,11 @@ OpenCode 的 HOME/XDG 固定到 `/home/root`；原 `/root` 登录状态不会自
 本次保护 OpenCode、Eino 及各自直接派生的进程树。`agent-service`、BFF、独立
 AIO shell/file API、远程 MCP 不在包装范围内；跨 HTTP 调用不会继承进程约束。
 OpenCode 和 Eino 经 `HTTP_PROXY=http://127.0.0.1:60090` 走 FinSAFE 出口代理；
-工具 SHELL 包装补上不继承环境的子进程。容器入口用 iptables 只放行
-`finsafe-proxy` 用户的出站，其它直连被拒绝。这不是 Docker host networking，
-也不是进程私有 netns；4096/4097 仍可从其他容器访问。沙箱需要 `NET_ADMIN`
-来写这些规则，不加 `privileged`。共享工作区、`/proc` 和服务额度不提供会话间
-强隔离。
+工具 SHELL 包装补上不继承环境的子进程。容器入口用 iptables 拒绝
+self-confine cgroup 的直连出站，只放行 `finsafe-proxy` 用户；AIO / nginx / MCP
+仍走容器默认出站。这不是 Docker host networking，也不是进程私有 netns；
+4096/4097 仍可从其他容器访问。沙箱需要 `NET_ADMIN` 来写这些规则，不加
+`privileged`。共享工作区、`/proc` 和服务额度不提供会话间强隔离。
 
 任务 `.env` 保持可用，因此关闭默认敏感文件名过滤；策略中的 `deny_read_paths`
 不代表已验收所有敏感读取拒绝语义。不要在共享沙箱中存放其他用户的秘密。

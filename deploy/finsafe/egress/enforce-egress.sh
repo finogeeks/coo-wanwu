@@ -29,6 +29,10 @@ mkdir -p "$runtime_dir" "$audit_dir"
 chown "$proxy_user:$proxy_user" "$runtime_dir" "$audit_dir"
 chmod 750 "$runtime_dir"
 chmod 770 "$audit_dir"
+if [ -e "$audit_dir/opencode.jsonl" ]; then
+  chown "$proxy_user:$proxy_user" "$audit_dir/opencode.jsonl"
+  chmod 660 "$audit_dir/opencode.jsonl"
+fi
 if [ -f "$host_key" ]; then
   cp "$host_key" "$runtime_key"
   chown "$proxy_user:$proxy_user" "$runtime_key"
@@ -47,7 +51,10 @@ apply_filter() {
   "$cmd" -t filter -A "$chain" -o lo -j ACCEPT
   "$cmd" -t filter -A "$chain" -m owner --uid-owner "$proxy_uid" -j ACCEPT
   "$cmd" -t filter -A "$chain" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-  "$cmd" -t filter -A "$chain" -j REJECT --reject-with "$reject"
+  # Only FinSAFE self-confine process trees must go through the proxy. AIO,
+  # nginx, and MCP keep the container's default outbound path.
+  confine_root=finsafe.slice/finsafe-wanwu.slice/finsafe-wanwu-delegate.service/finsafe.slice
+  "$cmd" -t filter -A "$chain" -m cgroup --path "$confine_root" -j REJECT --reject-with "$reject"
 }
 
 apply_filter iptables icmp-port-unreachable
