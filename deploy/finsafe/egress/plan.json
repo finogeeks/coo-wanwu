@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "execution_id": "wanwu-egress-opencode",
+  "policy_id": "wrapper-internal-proxy",
+  "policy_hash": "wrapper-internal-proxy",
+  "host_profile": "wrapper-internal-proxy",
+  "details": {
+    "network.mode": "allowlist",
+    "network.allowlist": "*",
+    "network.start_internal_proxy": "true",
+    "network.tls_terminate": "true",
+    "network.privacy_guard": "{\"enabled\":true,\"profile\":\"consumer-default\",\"jurisdictions\":[\"cn-pipl\"],\"placeholder_locale\":\"zh\",\"max_body_bytes\":16777216,\"on_uninspectable\":\"forward_uninspected\",\"roles_exempt\":[\"system\"],\"overrides\":[{\"category\":\"global.email\",\"action\":\"block\"}]}",
+    "network.dlp": "[{\"id\":\"wanwu-marker\",\"pattern\":\"WANWU-DLP-MARKER-2026\"}]"
+  }
+}

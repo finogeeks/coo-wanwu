@@ -3,8 +3,9 @@
 通过派生镜像和 Supervisor 配置包裹两个执行端，不修改万悟或 Eino 的业务源码：
 
 ```text
-Supervisor → FinSafe self-confine → OpenCode :4096 → 工具子进程
-Supervisor → FinSafe self-confine → eino-agent :4097 → Shell / Python
+Supervisor → FinSafe self-confine → OpenCode :4096 → 工具子进程（SHELL 走出口代理）
+Supervisor → FinSafe self-confine → eino-agent :4097
+Supervisor → finsafe proxy-serve :60090（出口检查与审计）
 ```
 
 保留原镜像入口 `/opt/gem/run.sh`、端口、HTTP 协议和技能挂载。
@@ -17,13 +18,16 @@ Supervisor → FinSafe self-confine → eino-agent :4097 → Shell / Python
 可委派的 cpu/memory/pids 控制器。本配置固定官方 FinSafe 0.11.19 Linux x64
 完整发行包并校验 SHA-256；没有提供 ARM64 或 rootless 部署方案。
 v0.11.88 还没有公开全平台发行。在那之前不要用这个 Dockerfile 覆盖 236 上
-正在使用的 `wanwu-cloud/sandbox:e7c3c1355-amd64`。
+正在使用的沙箱基础镜像。236 把未发布的 Linux `finsafe` 二进制和 supervisor
+配置放在宿主机 `/opt/wanwu/wanwu-deploy/finsafe-runtime/`，由该主机自己的
+`docker-compose.finsafe.yaml` 只读挂载。不要把本仓库的 compose 整文件覆盖到
+那台主机：仓库使用命名卷 `wanwu_finsafe_proxy_audit`，236 把同一路径绑到
+宿主机 `/var/lib/finsafe-proxy-audit`，供 bff 读取。
 
-236 当前沙箱里的 `finsafe` 是未发布的 Linux 0.11.88。二进制和当时的两份
-supervisor 配置在宿主机 `/opt/wanwu/wanwu-deploy/finsafe-runtime/`，并已写进
-该主机自己的 `docker-compose.finsafe.yaml` 只读挂载。正在运行的容器还没有
-这些挂载，下一次重建才会用上。不要把本仓库的 `docker-compose.finsafe.yaml`
-覆盖到那台主机：仓库文件会额外挂上代理审计日志，主机上的运行配置没有这项。
+出口检查 CA 由 `deploy/finsafe/egress/prepare-ca.sh <public-dir> <secret-dir>`
+生成。公钥目录挂到 `/opt/finsafe/egress-ca`（`FINSAFE_EGRESS_CA_DIR`），私钥
+目录挂到 `/var/lib/finsafe-egress-secret`（`FINSAFE_EGRESS_SECRET_DIR`）。私钥
+不要提交。
 
 使用 [8GB 主平台部署说明](../low-memory/README.md) 准备共同父 cgroup、构建镜像
 并启动服务。该配置同时约束 AIO 和 FinSafe 进程树的合计内存；仅设置 Docker
@@ -31,14 +35,17 @@ supervisor 配置在宿主机 `/opt/wanwu/wanwu-deploy/finsafe-runtime/`，并�
 
 - `Dockerfile`：安装 FinSafe，覆盖两个 Supervisor 启动项，保留原入口。
 - `opencode.conf` / `eino-agent.conf`：通过 `self-confine` 启动对应运行时。
-- `opencode.yaml` / `eino-agent.yaml`：独立文件系统和资源策略。
-- `docker-compose.finsafe.yaml`：派生镜像、只读策略挂载及组合健康检查。
+- `opencode.yaml` / `eino-agent.yaml`：独立文件系统和资源策略；二者都是
+  `network: host`，这样 4096/4097 仍在容器网络里。
+- `egress-proxy.conf` / `egress/`：常驻 `proxy-serve` 和工具 SHELL 包装。
+- `docker-compose.finsafe.yaml`：派生镜像、策略/CA/代理挂载及组合健康检查。
 
-健康检查只探测仍留在容器网络里的 AIO 8080。OpenCode 4096 和 Eino 4097 在私有网络命名空间内，容器健康检查连不到。
-启用后还应检查实际 server PID 的 `/proc/<pid>/status` 中 `NoNewPrivs=1`、
-`Seccomp=2`，其 cgroup 位于 `finsafe.slice/wrapper-self-confine-*`，并在界面运行
-实际模型任务。Supervisor 日志位于 `/var/log/gem/opencode.log`、`eino-agent.log`。
-缺少控制器或策略初始化失败时修复部署条件，不要启用 fallback 或 audit 启动模式。
+健康检查探测 4096、4097 和 AIO 8080。启用后还应检查实际 server PID 的
+`/proc/<pid>/status` 中 `NoNewPrivs=1`、`Seccomp=2`，其 cgroup 位于
+`finsafe.slice/wrapper-self-confine-*`，并在界面运行实际模型任务。
+Supervisor 日志位于 `/var/log/gem/opencode.log`、`eino-agent.log`、
+`finsafe-egress-proxy.log`。缺少控制器或策略初始化失败时修复部署条件，
+不要启用 fallback 或 audit 启动模式。
 
 ## 模型与保护范围
 
@@ -48,10 +55,10 @@ OpenCode 的 HOME/XDG 固定到 `/home/root`；原 `/root` 登录状态不会自
 
 本次保护 OpenCode、Eino 及各自直接派生的进程树。`agent-service`、BFF、独立
 AIO shell/file API、远程 MCP 不在包装范围内；跨 HTTP 调用不会继承进程约束。
-两份策略默认都是 `network.allowlist.domains: ["*"]` 加 `start_internal_proxy: true`：
-主机名出站经 FinSAFE 代理，允许和拦截都会写入审计日志；直接拨 IP 会被代理拒绝。
-这不是 Docker host networking。Linux 上该进程进入私有网络命名空间，容器里的
-4096/4097 不再是这两个服务的监听端口，别的容器也连不进去。共享工作区、`/proc`
+OpenCode 的工具命令经 `SHELL=/opt/finsafe/egress/bin/bash` 走 `127.0.0.1:60090`
+的 FinSAFE 出口代理：主机名允许和拦截都会写入审计日志；直接拨 IP 会被拒绝。
+这不是 Docker host networking，也不是进程私有 netns；4096/4097 仍可从其他
+容器访问。仅设置 `HTTP_PROXY` 不是强制，工具可以绕过。共享工作区、`/proc`
 和服务额度不提供会话间强隔离。
 
 任务 `.env` 保持可用，因此关闭默认敏感文件名过滤；策略中的 `deny_read_paths`

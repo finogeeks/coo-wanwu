@@ -30,12 +30,32 @@ x-finsafe-opencode: &finsafe-opencode
       source: ./deploy/finsafe/eino-agent.conf
       target: /opt/gem/supervisord/eino-agent.conf
       read_only: true
+    - type: bind
+      source: ./deploy/finsafe/egress-proxy.conf
+      target: /opt/gem/supervisord/finsafe-egress-proxy.conf
+      read_only: true
+    - type: bind
+      source: ./deploy/finsafe/egress
+      target: /opt/finsafe/egress
+      read_only: true
+    # Created by deploy/finsafe/egress/prepare-ca.sh.
+    - type: bind
+      source: ${FINSAFE_EGRESS_CA_DIR:?Run deploy/finsafe/egress/prepare-ca.sh and set FINSAFE_EGRESS_CA_DIR}
+      target: /opt/finsafe/egress-ca
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${FINSAFE_EGRESS_SECRET_DIR:?Run deploy/finsafe/egress/prepare-ca.sh and set FINSAFE_EGRESS_SECRET_DIR}
+      target: /var/lib/finsafe-egress-secret
+      read_only: true
+      bind:
+        create_host_path: false
     - type: volume
       source: wanwu_finsafe_proxy_audit
       target: /var/lib/finsafe-proxy-audit
-  # 4096/4097 listen inside the FinSAFE private netns and are not reachable here.
   healthcheck:
-    test: ["CMD-SHELL", "nc -z localhost 8080"]
+    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:4096/global/health >/dev/null && curl -fsS http://127.0.0.1:4097/health >/dev/null && nc -z localhost 8080"]
     interval: 15s
     timeout: 5s
     retries: 3

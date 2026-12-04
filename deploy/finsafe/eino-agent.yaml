@@ -8,14 +8,9 @@ audit:
   require_resolved_posture: true
 stdio:
   mode: inherit
-# Hostname egress goes through the FinSAFE proxy and is written to the audit log.
-# `*` allows every hostname; IP-literal dials are denied by the proxy.
-# Linux runs this process in a private netns, so container port 4097 is not this listen port.
-network:
-  allowlist:
-    domains:
-      - "*"
-start_internal_proxy: true
+# Port 4097 must stay reachable from other containers, so this process keeps the
+# container netns. Its egress is not proxied or recorded.
+network: host
 resources:
   memory_max: "4G"
   pids_max: "512"

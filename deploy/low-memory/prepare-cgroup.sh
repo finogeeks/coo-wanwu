@@ -1,10 +1,18 @@
 #!/bin/sh
 # Run on the Linux Docker daemon host, before starting the low-memory sandbox.
 # Prints environment assignments only; redirect to .env.low-memory.
+# FINSAFE_MEMORY_MAX defaults to 1536M. Accepts 1536M, 4G, or a byte count.
 set -eu
 [ "$(id -u)" = 0 ] || { echo 'Run as root on the Linux Docker daemon host.' >&2; exit 1; }
 [ "$(uname -s)" = Linux ] || { echo 'A Linux Docker daemon host is required.' >&2; exit 1; }
 [ -f /sys/fs/cgroup/cgroup.controllers ] || { echo 'cgroup v2 is required.' >&2; exit 1; }
+memory_max=${FINSAFE_MEMORY_MAX:-1536M}
+case "$memory_max" in
+  *[Gg]) memory_bytes=$(( ${memory_max%[Gg]} * 1024 * 1024 * 1024 )) ;;
+  *[Mm]) memory_bytes=$(( ${memory_max%[Mm]} * 1024 * 1024 )) ;;
+  *[0-9]) memory_bytes=$memory_max ;;
+  *) echo "FINSAFE_MEMORY_MAX must look like 1536M, 4G, or a byte count." >&2; exit 1 ;;
+esac
 driver=$(docker info --format '{{.CgroupDriver}}')
 case "$driver" in
   cgroupfs)
@@ -12,7 +20,7 @@ case "$driver" in
     root=/sys/fs/cgroup/finsafe-wanwu
     budget=$root
     mkdir -p "$root"
-    printf '1610612736\n' > "$root/memory.max"
+    printf '%s\n' "$memory_bytes" > "$root/memory.max"
     printf '0\n' > "$root/memory.swap.max"
     ;;
   systemd)
@@ -27,14 +35,14 @@ case "$driver" in
       echo 'Low-memory systemd units already exist; reuse the generated env file.' >&2
       exit 1
     fi
-    cat > "$unit" <<'UNIT'
+    cat > "$unit" <<UNIT
 [Unit]
 Description=Wanwu sandbox and FinSafe shared memory budget
 [Slice]
 MemoryAccounting=yes
 CPUAccounting=yes
 TasksAccounting=yes
-MemoryMax=1536M
+MemoryMax=$memory_max
 MemorySwapMax=0
 UNIT
     # Delegate a service subtree to FinSafe; do not manually manage slice children.
@@ -57,5 +65,5 @@ esac
 printf '+cpu +memory +pids\n' > "$root/cgroup.subtree_control"
 mkdir -p "$root/finsafe.slice"
 printf '+cpu +memory +pids\n' > "$root/finsafe.slice/cgroup.subtree_control"
-[ "$(cat "$budget/memory.max")" = 1610612736 ]
+[ "$(cat "$budget/memory.max")" = "$memory_bytes" ]
 printf 'FINSAFE_CGROUP_ROOT=%s\nFINSAFE_CGROUP_PARENT=%s\nFINSAFE_CGROUP_BUDGET_ROOT=%s\n' "$root" "$parent" "$budget"

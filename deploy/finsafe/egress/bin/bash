@@ -1,0 +1,10 @@
+#!/bin/bash
+# OpenCode runs tool commands through $SHELL. Their egress goes to the FinSAFE
+# egress proxy; OpenCode's own model calls do not start this shell.
+proxy=http://127.0.0.1:60090
+export HTTP_PROXY=$proxy HTTPS_PROXY=$proxy http_proxy=$proxy https_proxy=$proxy
+export NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1
+bundle=/opt/finsafe/egress-ca/ca-bundle.pem
+export SSL_CERT_FILE=$bundle CURL_CA_BUNDLE=$bundle REQUESTS_CA_BUNDLE=$bundle PIP_CERT=$bundle
+export NODE_EXTRA_CA_CERTS=/opt/finsafe/egress-ca/egress-ca.crt
+exec /bin/bash "$@"

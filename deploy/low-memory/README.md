@@ -38,7 +38,8 @@ Go 的 `GOMEMLIMIT` 是 GC 目标，Docker/cgroup 硬上限负责限制整个进
 Landlock 和 seccomp；派生镜像名为 `wanwu-wga-finsafe:0.11.19`；首次部署需构建，已有同版本镜像可复用。
 RAG 启动器通过只读挂载调整 worker 数，不改变业务 Python/Go 源码。
 
-在 **Docker daemon 所在的 Linux 主机**运行一次：
+在 **Docker daemon 所在的 Linux 主机**运行一次。默认合计上限 1536MiB；内存更宽的
+主机可先设 `FINSAFE_MEMORY_MAX`（例如 `4G`）：
 
 ```bash
 sudo sh deploy/low-memory/prepare-cgroup.sh > .env.low-memory.new &&
