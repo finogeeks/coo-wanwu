@@ -40,7 +40,7 @@ v0.11.88 还没有公开全平台发行。在那之前不要用这个 Dockerfile
 - `egress-proxy.conf` / `egress/`：常驻 `proxy-serve` 和工具 SHELL 包装。
 - `docker-compose.finsafe.yaml`：派生镜像、策略/CA/代理挂载及组合健康检查。
 
-健康检查探测 4096、4097 和 AIO 8080。启用后还应检查实际 server PID 的
+健康检查探测 4096、4097、AIO 8080 和出口代理 60090。启用后还应检查实际 server PID 的
 `/proc/<pid>/status` 中 `NoNewPrivs=1`、`Seccomp=2`，其 cgroup 位于
 `finsafe.slice/wrapper-self-confine-*`，并在界面运行实际模型任务。
 Supervisor 日志位于 `/var/log/gem/opencode.log`、`eino-agent.log`、
@@ -55,11 +55,12 @@ OpenCode 的 HOME/XDG 固定到 `/home/root`；原 `/root` 登录状态不会自
 
 本次保护 OpenCode、Eino 及各自直接派生的进程树。`agent-service`、BFF、独立
 AIO shell/file API、远程 MCP 不在包装范围内；跨 HTTP 调用不会继承进程约束。
-OpenCode 的工具命令经 `SHELL=/opt/finsafe/egress/bin/bash` 走 `127.0.0.1:60090`
-的 FinSAFE 出口代理：主机名允许和拦截都会写入审计日志；直接拨 IP 会被拒绝。
-这不是 Docker host networking，也不是进程私有 netns；4096/4097 仍可从其他
-容器访问。仅设置 `HTTP_PROXY` 不是强制，工具可以绕过。共享工作区、`/proc`
-和服务额度不提供会话间强隔离。
+OpenCode 和 Eino 经 `HTTP_PROXY=http://127.0.0.1:60090` 走 FinSAFE 出口代理；
+工具 SHELL 包装补上不继承环境的子进程。容器入口用 iptables 只放行
+`finsafe-proxy` 用户的出站，其它直连被拒绝。这不是 Docker host networking，
+也不是进程私有 netns；4096/4097 仍可从其他容器访问。沙箱需要 `NET_ADMIN`
+来写这些规则，不加 `privileged`。共享工作区、`/proc` 和服务额度不提供会话间
+强隔离。
 
 任务 `.env` 保持可用，因此关闭默认敏感文件名过滤；策略中的 `deny_read_paths`
 不代表已验收所有敏感读取拒绝语义。不要在共享沙箱中存放其他用户的秘密。

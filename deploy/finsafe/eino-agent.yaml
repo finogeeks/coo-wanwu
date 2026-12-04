@@ -9,7 +9,7 @@ audit:
 stdio:
   mode: inherit
 # Port 4097 must stay reachable from other containers, so this process keeps the
-# container netns. Its egress is not proxied or recorded.
+# container netns. Tool and model egress uses the sidecar proxy (fail-closed).
 network: host
 resources:
   memory_max: "4G"

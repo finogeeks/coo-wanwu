@@ -23,17 +23,23 @@ RUN if [ "$TARGETARCH" != amd64 ]; then \
       echo 'This integration uses the official Linux x64 runtime; build for linux/amd64.' >&2; \
       exit 1; \
     fi
-RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap ca-certificates && \
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap ca-certificates iptables && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=finsafe-runtime /opt/finsafe/ /opt/finsafe/
 COPY opencode.conf /opt/gem/supervisord/opencode.conf
 COPY opencode.yaml /etc/finsafe/opencode.yaml
 COPY eino-agent.conf /opt/gem/supervisord/eino-agent.conf
 COPY eino-agent.yaml /etc/finsafe/eino-agent.yaml
-RUN mkdir -p /home/root/workspace /home/root/.config/opencode \
+COPY egress-proxy.conf /opt/gem/supervisord/finsafe-egress-proxy.conf
+COPY egress /opt/finsafe/egress
+RUN useradd --system --no-create-home --uid 61900 --shell /usr/sbin/nologin finsafe-proxy && \
+    chmod 755 /opt/finsafe/egress/bin/bash /opt/finsafe/egress/prepare-ca.sh \
+      /opt/finsafe/egress/enforce-egress.sh /opt/finsafe/egress/entrypoint.sh && \
+    mkdir -p /home/root/workspace /home/root/.config/opencode \
       /home/root/.cache/opencode /home/root/.local/share/opencode \
       /home/root/.local/state/opencode /home/root/.npm && \
     /opt/finsafe/finsafe --version
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
     CMD curl -fsS http://127.0.0.1:4096/global/health >/dev/null && \
-        curl -fsS http://127.0.0.1:4097/health >/dev/null && nc -z localhost 8080
+        curl -fsS http://127.0.0.1:4097/health >/dev/null && nc -z localhost 8080 && \
+        nc -z 127.0.0.1 60090

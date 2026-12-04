@@ -7,6 +7,10 @@ x-finsafe-opencode: &finsafe-opencode
     args:
       WANWU_WGA_SANDBOX_IMAGE: ${WANWU_WGA_SANDBOX_IMAGE:?Set WANWU_WGA_SANDBOX_IMAGE}
   # Only the delegated subtree is writable. No privileged container or Docker socket.
+  # NET_ADMIN is for fail-closed OUTPUT iptables in egress/enforce-egress.sh.
+  cap_add:
+    - NET_ADMIN
+  entrypoint: ["/opt/finsafe/egress/entrypoint.sh"]
   cgroup: host
   volumes:
     - type: bind
@@ -55,7 +59,7 @@ x-finsafe-opencode: &finsafe-opencode
       source: wanwu_finsafe_proxy_audit
       target: /var/lib/finsafe-proxy-audit
   healthcheck:
-    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:4096/global/health >/dev/null && curl -fsS http://127.0.0.1:4097/health >/dev/null && nc -z localhost 8080"]
+    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:4096/global/health >/dev/null && curl -fsS http://127.0.0.1:4097/health >/dev/null && nc -z localhost 8080 && nc -z 127.0.0.1 60090"]
     interval: 15s
     timeout: 5s
     retries: 3
