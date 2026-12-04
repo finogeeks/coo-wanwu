@@ -76,8 +76,11 @@ type FinSkillsHubConfig struct {
 type FinSAFEAuditConfig struct {
 	Upstream    string `json:"upstream" mapstructure:"upstream"`
 	BearerToken string `json:"bearer_token" mapstructure:"bearer_token"`
-	JsonlDir    string `json:"jsonl_dir" mapstructure:"jsonl_dir"`
-	TaskID      string `json:"task_id" mapstructure:"task_id"`
+	JsonlDir     string `json:"jsonl_dir" mapstructure:"jsonl_dir"`
+	TaskID       string `json:"task_id" mapstructure:"task_id"`
+	KernelDir    string `json:"kernel_dir" mapstructure:"kernel_dir"`
+	OffsetDir    string `json:"offset_dir" mapstructure:"offset_dir"`
+	KernelLabels string `json:"kernel_labels" mapstructure:"kernel_labels"`
 }
 
 type SecurityConfig struct {
@@ -551,6 +554,17 @@ func applyFinSAFEAuditEnv(cfg *Config) {
 	}
 	if v := os.Getenv("FINSAFE_AUDIT_TASK_ID"); v != "" {
 		cfg.FinSAFEAudit.TaskID = v
+	}
+	if v, ok := os.LookupEnv("FINSAFE_AUDIT_KERNEL_DIR"); ok {
+		cfg.FinSAFEAudit.KernelDir = v
+	}
+	if v, ok := os.LookupEnv("FINSAFE_AUDIT_OFFSET_DIR"); ok {
+		cfg.FinSAFEAudit.OffsetDir = v
+	}
+	if v, ok := os.LookupEnv("FINSAFE_AUDIT_KERNEL_LABELS"); ok {
+		cfg.FinSAFEAudit.KernelLabels = v
+	} else if cfg.FinSAFEAudit.KernelLabels == "" {
+		cfg.FinSAFEAudit.KernelLabels = "opencode,eino-agent"
 	}
 }
 

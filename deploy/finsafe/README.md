@@ -69,3 +69,34 @@ AIO shell/file API、远程 MCP 不在包装范围内；跨 HTTP 调用不会继
 代理 JSONL 写到卷 `wanwu_finsafe_proxy_audit`。bff 把新行 POST 到
 `/v1/audit/events`，投递失败不会挡住模型请求。主机名请求记为允许，被代理拒绝的
 请求记为拦截。不要打开 wrapper 的 audit 启动模式。
+
+内核拒绝由独立的 `finsafe-denial-reader` 读取。镜像只含这一个静态二进制。
+安装前执行 `docker volume create wanwu_finsafe_kernel_audit`。读取器使用
+`network_mode: host`、`pid: host`、`AUDIT_READ`，扫描间隔 50 毫秒，扫描根是
+`/sys/fs/cgroup/finsafe.slice/finsafe-wanwu.slice`。叶子归属不要求父目录是
+`finsafe.slice`。self-confine 的 seccomp 保持 enforce。
+
+宿主机前提：cgroup v2；Landlock ABI 不低于 7；auditd 已启用，
+`/etc/audit/rules.d/90-finsafe.rules` 只有 `-b 8192` 和 `--backlog_wait_time 0`；
+`net.core.rmem_max` 不低于 8388608；`actions_logged` 包含 `kill_process`。
+委派单元在 `/run/systemd/system`，每次开机由 `wanwu-cloud.service` 运行
+`start.sh` 重建。该单元必须通过 `systemd-analyze verify`。本检出没有
+`enable-autostart.sh`；2026-12-04 已在 236 的
+`/opt/wanwu/wanwu-deploy/enable-autostart.sh` 去掉 WorkingDirectory、ExecStart、
+ExecStop 的引号。上传包 `e7c3c135` 不含这份脚本。
+
+bff 把 `kernel-denials*.jsonl` 逐行 POST 到 `/v1/audit/denials`。允许的 label
+默认是 `opencode,eino-agent`。不在列表中的行跳过，日志只有 `label=<environment_id>`。
+偏移写在 `FINSAFE_AUDIT_OFFSET_DIR`。代理卷和内核卷对 bff 只读。nginx 和 bff
+反代仍然只允许 GET 和 HEAD。
+
+`healthy` 会在下一个干净间隔恢复。累计的 `netlink_overflow`、`write_errors` 和
+`rotations` 表示曾经丢过记录。`rcvbuf_low` 为 true 表示 `rmem_max` 不满足前提。
+未归属只计数。存活时间短于 50 毫秒的 seccomp 进程可能记为未归属；2026-12-04
+在 236 上这 100 条短命 seccomp 拒绝的未归属比例是 100%。bubblewrap 挂载造成的
+不可见不会变成审计行。内核 JSONL 按 64 MiB 轮转并保留 4 个文件。代理 JSONL
+不在写入端轮转：每周检查 `wanwu_finsafe_proxy_audit`，单个文件超过 256 MiB 时
+由运维移出投递目录。
+
+回滚：停掉 `finsafe-denial-reader`，去掉 compose 里的该服务和 bff 的内核环境变量，
+沙箱镜像换回上一版。已入库的行留在审计库里。

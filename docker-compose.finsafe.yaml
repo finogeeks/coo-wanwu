@@ -69,6 +69,45 @@ services:
       retries: 5
       start_period: 20s
 
+  finsafe-denial-reader:
+    image: ${FINSAFE_DENIAL_READER_IMAGE:-wanwu-finsafe-denial-reader:local}
+    platform: linux/amd64
+    build:
+      context: ./deploy/finsafe
+      dockerfile: denial-reader.Dockerfile
+    entrypoint:
+      - /finsafe-denial-reader
+      - --output-dir
+      - /var/lib/finsafe-kernel-audit
+      - --cgroup-snapshot
+      - --cgroup-snapshot-interval-ms
+      - "50"
+      - --cgroup-scan-root
+      - /sys/fs/cgroup/finsafe.slice/finsafe-wanwu.slice
+    network_mode: host
+    pid: host
+    cap_drop: [ALL]
+    cap_add: [AUDIT_READ]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    volumes:
+      - wanwu_finsafe_kernel_audit:/var/lib/finsafe-kernel-audit
+      - type: bind
+        source: /proc
+        target: /proc
+        read_only: true
+      - type: bind
+        source: /sys/fs/cgroup
+        target: /sys/fs/cgroup
+        read_only: true
+    healthcheck:
+      test: ["/finsafe-denial-reader", "--check", "--output-dir", "/var/lib/finsafe-kernel-audit"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
   bff-service:
     depends_on:
       finsafe-audit:
@@ -77,10 +116,18 @@ services:
       FINSAFE_AUDIT_UPSTREAM: http://finsafe-audit:8080
       FINSAFE_AUDIT_BEARER_TOKEN: ${FINSAFE_AUDIT_BEARER_TOKEN:-wanwu-audit-preview}
       FINSAFE_AUDIT_JSONL_DIR: /var/lib/finsafe-proxy-audit
+      FINSAFE_AUDIT_KERNEL_DIR: /var/lib/finsafe-kernel-audit
+      FINSAFE_AUDIT_OFFSET_DIR: /var/lib/finsafe-audit-offsets
+      FINSAFE_AUDIT_KERNEL_LABELS: opencode,eino-agent
       FINSAFE_AUDIT_TASK_ID: wanwu-sandbox
     volumes:
-      - wanwu_finsafe_proxy_audit:/var/lib/finsafe-proxy-audit
+      - wanwu_finsafe_proxy_audit:/var/lib/finsafe-proxy-audit:ro
+      - wanwu_finsafe_kernel_audit:/var/lib/finsafe-kernel-audit:ro
+      - wanwu_finsafe_audit_offsets:/var/lib/finsafe-audit-offsets
 
 volumes:
   wanwu_finsafe_audit:
   wanwu_finsafe_proxy_audit:
+  wanwu_finsafe_kernel_audit:
+    external: true
+  wanwu_finsafe_audit_offsets:

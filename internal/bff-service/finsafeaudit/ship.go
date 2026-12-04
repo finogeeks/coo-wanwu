@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/UnicomAI/wanwu/internal/bff-service/config"
@@ -40,7 +41,34 @@ func Start(cfg config.FinSAFEAuditConfig) {
 		log.Errorf("finsafe audit shipper disabled: task_id %q is not a safe id", taskID)
 		return
 	}
+	offsetDirectory = cfg.OffsetDir
 	go loop(cfg.JsonlDir, endpoint, cfg.BearerToken, taskID)
+	if cfg.KernelDir == "" {
+		return
+	}
+	if strings.TrimSpace(cfg.KernelLabels) == "" {
+		log.Warnf("finsafe audit shipper kernel source disabled: FINSAFE_AUDIT_KERNEL_LABELS is empty")
+		return
+	}
+	denials, err := denialsURL(cfg.Upstream)
+	if err != nil {
+		log.Errorf("finsafe audit shipper kernel source disabled: %v", err)
+		return
+	}
+	go kernelLoop(cfg.KernelDir, denials, cfg.BearerToken, taskID, parseLabels(cfg.KernelLabels))
+}
+
+var offsetDirectory string
+
+func parseLabels(raw string) map[string]struct{} {
+	out := map[string]struct{}{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out[part] = struct{}{}
+		}
+	}
+	return out
 }
 
 func loop(dir, endpoint, token, taskID string) {
@@ -173,6 +201,167 @@ func postEvent(client *http.Client, endpoint, token, taskID, agentID, eventID st
 	}
 }
 
+func kernelLoop(dir, endpoint, token, taskID string, labels map[string]struct{}) {
+	client := &http.Client{Timeout: postTimeout}
+	log.Infof("finsafe audit shipper reading kernel denials in %s", dir)
+	var skipped uint64
+	var mu sync.Mutex
+	lastReport := time.Now()
+	for {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			log.Warnf("finsafe audit shipper cannot read kernel dir %s: %v", dir, err)
+		} else {
+			for _, entry := range entries {
+				name := entry.Name()
+				if entry.IsDir() || !strings.HasPrefix(name, "kernel-denials") || !strings.HasSuffix(name, ".jsonl") {
+					continue
+				}
+				path := filepath.Join(dir, name)
+				n, err := drainKernelFile(client, path, endpoint, token, taskID, labels)
+				mu.Lock()
+				skipped += n
+				if time.Since(lastReport) >= time.Minute && skipped > 0 {
+					log.Warnf("finsafe audit shipper skipped %d kernel labels this minute", skipped)
+					skipped = 0
+					lastReport = time.Now()
+				}
+				mu.Unlock()
+				if err != nil {
+					log.Warnf("finsafe audit shipper %s: %v", name, err)
+				}
+			}
+		}
+		time.Sleep(shipInterval)
+	}
+}
+
+func drainKernelFile(client *http.Client, path, endpoint, token, taskID string, labels map[string]struct{}) (uint64, error) {
+	var skipped uint64
+	offset, err := readOffset(path)
+	if err != nil {
+		return 0, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return 0, err
+	}
+	if info.Size() < offset {
+		offset = 0
+	}
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return 0, err
+	}
+	rest, err := io.ReadAll(file)
+	if err != nil {
+		return 0, err
+	}
+	for len(rest) > 0 {
+		nl := bytes.IndexByte(rest, '\n')
+		if nl < 0 {
+			return skipped, nil
+		}
+		rawLine := rest[:nl+1]
+		rest = rest[nl+1:]
+		line := bytes.TrimSpace(rawLine)
+		next := offset + int64(len(rawLine))
+		if len(line) == 0 {
+			offset = next
+			if err := writeOffset(path, offset); err != nil {
+				return skipped, err
+			}
+			continue
+		}
+		var row map[string]any
+		if err := json.Unmarshal(line, &row); err != nil {
+			offset = next
+			if err := writeOffset(path, offset); err != nil {
+				return skipped, err
+			}
+			continue
+		}
+		label, _ := row["environment_id"].(string)
+		if _, ok := labels[label]; !ok {
+			log.Warnf("finsafe audit shipper skipped kernel label=%s", label)
+			skipped++
+			offset = next
+			if err := writeOffset(path, offset); err != nil {
+				return skipped, err
+			}
+			continue
+		}
+		switch err := postDenial(client, endpoint, token, taskID, label, row); {
+		case err == nil || err == errSkip:
+			offset = next
+			if err := writeOffset(path, offset); err != nil {
+				return skipped, err
+			}
+		default:
+			return skipped, err
+		}
+	}
+	return skipped, nil
+}
+
+func postDenial(client *http.Client, endpoint, token, taskID, agentID string, row map[string]any) error {
+	eventID, _ := row["event_id"].(string)
+	if !safeID(eventID) || !safeID(agentID) {
+		return errSkip
+	}
+	body, err := json.Marshal(map[string]any{
+		"task_id":  taskID,
+		"agent_id": agentID,
+		"denials": []any{map[string]any{
+			"event_id":       eventID,
+			"ts":             row["ts"],
+			"resource_class": row["resource_class"],
+			"operation":      row["operation"],
+			"target":         row["target"],
+			"reason":         row["reason"],
+		}},
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
+		log.Warnf("finsafe audit shipper dropped kernel %s: http %d", eventID, resp.StatusCode)
+		return errSkip
+	default:
+		return fmt.Errorf("audit denial ingest http %d", resp.StatusCode)
+	}
+}
+
+func denialsURL(raw string) (string, error) {
+	events, err := eventsURL(raw)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(events, "/v1/audit/events") + "/v1/audit/denials", nil
+}
+
 func eventsURL(raw string) (string, error) {
 	target, err := url.Parse(raw)
 	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" || target.User != nil {
@@ -194,7 +383,19 @@ func safeID(s string) bool {
 }
 
 func offsetPath(jsonl string) string {
-	return jsonl + ".offset"
+	name := filepath.Base(jsonl) + ".offset"
+	if offsetDirectory == "" {
+		return jsonl + ".offset"
+	}
+	next := filepath.Join(offsetDirectory, name)
+	if _, err := os.Stat(next); os.IsNotExist(err) {
+		old := jsonl + ".offset"
+		if raw, err := os.ReadFile(old); err == nil {
+			_ = os.MkdirAll(offsetDirectory, 0o700)
+			_ = os.WriteFile(next, raw, 0o600)
+		}
+	}
+	return next
 }
 
 func readOffset(jsonl string) (int64, error) {
