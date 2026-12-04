@@ -31,6 +31,10 @@ executor:
   mock_cells: true
 sessions:
   container_workspace_template: ""
+resident:
+  max_brokers: 0
+  idle_ttl_secs: 600
+  idle_sweeper_interval_secs: 30
 audit:
   ui_dir: /opt/finsafe/audit
   principals:

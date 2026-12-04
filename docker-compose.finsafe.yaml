@@ -102,7 +102,7 @@ services:
         target: /sys/fs/cgroup
         read_only: true
     healthcheck:
-      test: ["/finsafe-denial-reader", "--check", "--output-dir", "/var/lib/finsafe-kernel-audit"]
+      test: ["CMD", "/finsafe-denial-reader", "--check", "--output-dir", "/var/lib/finsafe-kernel-audit"]
       interval: 30s
       timeout: 5s
       retries: 3
