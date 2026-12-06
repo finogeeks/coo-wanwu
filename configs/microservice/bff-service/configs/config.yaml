@@ -82,18 +82,18 @@ custom-info:
         welcome_text: bff_custom_login_welcome_text
         platform_desc: bff_custom_login_platform_desc
       home:
-        logo_path: "/v1/static/logo/title_logo.png"
+        logo_path: "/v1/static/logo/title_logo_unicom.png"
         title: bff_custom_home_title
         background_color: "linear-gradient(1deg,#fff 42%,#fff 0,#ebedfe 98%,#eef0ff 0)"
       tab:
         title: bff_custom_tab_title
-        logo_path: "/v1/static/logo/tab_logo.png"
+        logo_path: "/v1/static/logo/tab_logo_unicom.png"
       about:
         logo_path: "/v1/static/logo/about_logo.png"
         copyright: bff_custom_about_copyright
       general_agent:
         welcome_text: bff_custom_general_agent_welcome
-        logo_path: "/v1/static/logo/general_agent_logo.png"
+        logo_path: "/v1/static/logo/general_agent_logo_unicom.png"
     - mode: dark
   version: v0.6.5
   release_notes_path: "configs/microservice/bff-service/configs/files/docs/release-notes.md"
